@@ -1,0 +1,33 @@
+{
+  "name": "DjController",
+  "version": "1.2.0",
+  "description": "Modular 3D & minimal 2D SVG MIDI Controller Visualizer and Web MIDI Bridge",
+  "type": "luno-web-app",
+  "mainClass": "DjController",
+  "entrypoint": {
+    "file": "src/DjController.js",
+    "class": "DjController",
+    "method": "run"
+  },
+  "main": [
+    "src/ControllerSurface2D.js",
+    "src/DjController.js"
+  ],
+  "library": [
+    "DomBasics.js",
+    "UITools.js",
+    "ThreeJSLoader.js",
+    "PlaneDrag3D.js"
+  ],
+  "styles": [
+    "css/djcontroller.css"
+  ],
+  "processedCountSinceCheckpoint": 0,
+  "changedMethods": {
+    "Library/ThreeJSLoader.js": "2026-09-06T02:27:58.556Z",
+    "src/ControllerSurface2D.js": "2026-11-29T21:05:00.000Z",
+    "src/DjController.js": "2026-11-29T21:05:00.000Z"
+  },
+  "lastCheckpointTime": "2026-11-29T03:35:07.072Z",
+  "pendingCheckpointDescription": "Slimmer 3D slab/knobs, minimal translucent 2D SVG overlay, mutual-exclusion 2D/3D switching, profile-driven cleanup"
+}

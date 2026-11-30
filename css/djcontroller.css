@@ -1,0 +1,16 @@
+/* DJ-Tech MIX-101 3D Controller Styles */
+body {
+  margin: 0;
+  overflow: hidden;
+  background-color: #0d1117;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+#canvas-container {
+  width: 100vw;
+  height: 100vh;
+}
+
+canvas {
+  display: block;
+}
