@@ -22,6 +22,18 @@
   "styles": [
     "css/djcontroller.css"
   ],
+  "visibilitySets": {
+    "midi-integration-light": {
+      "description": "Lean DjController 3D/2D mountInto API (public methods only; no Library overhead)",
+      "trimMode": "public",
+      "libraryMode": "none",
+      "files": [
+        "DjController/luno.json",
+        "DjController/src/DjController.js:public",
+        "DjController/src/ControllerSurface2D.js:skeleton"
+      ]
+    }
+  },
   "processedCountSinceCheckpoint": 0,
   "changedMethods": {
     "Library/ThreeJSLoader.js": "2026-09-06T02:27:58.556Z",
