@@ -102,28 +102,58 @@ class MidiBridge {
         this.bindings = this._loadBindings();
       }
     }
-  async setEnabled(enabled) {
-    this.enabled = Boolean(enabled);
-    if (!enabled) {
-      this.onStatus('Web MIDI paused');
-      return;
-    }
-    if (typeof navigator === 'undefined' || typeof navigator.requestMIDIAccess !== 'function') {
-      this.onStatus('Web MIDI API unavailable in this browser');
-      return;
-    }
-    try {
-      if (!this.access) {
-        this.access = await navigator.requestMIDIAccess();
-        this.access.onstatechange = () => this._attachInputs();
-      }
-      const count = this._attachInputs();
-      this.onStatus(count > 0 ? `MIDI ready (${count} input${count > 1 ? 's' : ''})` : 'MIDI listening (connect device)');
-    } catch (err) {
-      this.onStatus(`MIDI denied: ${err.message}`);
-    }
-  }
 
+  async setEnabled(enabled) {
+      this.enabled = Boolean(enabled);
+      if (!enabled) {
+        if (this._unsubMidiBus) {
+          this._unsubMidiBus();
+          this._unsubMidiBus = null;
+        }
+        this.onStatus('Web MIDI paused');
+        return;
+      }
+
+      if (typeof globalThis.MidiInputHandler !== 'undefined') {
+        const res = await globalThis.MidiInputHandler.initAsync();
+        if (!res.ok) {
+          this.onStatus(`MIDI denied: ${res.error || 'unavailable'}`);
+          return;
+        }
+        if (!this._unsubMidiBus) {
+          this._unsubMidiBus = globalThis.MidiInputHandler.addHandler(
+            (msg) => {
+              this.handleMessage(msg);
+              return false;
+            },
+            {
+              priority: 20,
+              onPortsChanged: (ins) => {
+                this.onStatus(ins.length > 0 ? `MIDI ready (${ins.length} input${ins.length > 1 ? 's' : ''})` : 'MIDI listening (connect device)');
+              }
+            }
+          );
+        }
+        const count = res.inputs.length;
+        this.onStatus(count > 0 ? `MIDI ready (${count} input${count > 1 ? 's' : ''})` : 'MIDI listening (connect device)');
+        return;
+      }
+
+      if (typeof navigator === 'undefined' || typeof navigator.requestMIDIAccess !== 'function') {
+        this.onStatus('Web MIDI API unavailable in this browser');
+        return;
+      }
+      try {
+        if (!this.access) {
+          this.access = await navigator.requestMIDIAccess();
+          this.access.onstatechange = () => this._attachInputs();
+        }
+        const count = this._attachInputs();
+        this.onStatus(count > 0 ? `MIDI ready (${count} input${count > 1 ? 's' : ''})` : 'MIDI listening (connect device)');
+      } catch (err) {
+        this.onStatus(`MIDI denied: ${err.message}`);
+      }
+    }
   _attachInputs() {
     if (!this.access) return 0;
     let count = 0;
@@ -367,56 +397,60 @@ class MidiBridge {
       } catch (e) {}
       this.onStatus('Cleared saved MIDI bindings');
     }
+
   getDiagnosticSnapshot() {
-        const inputs = [];
-        if (this.access?.inputs) {
-          for (const inp of this.access.inputs.values()) {
-            inputs.push({ id: inp.id, name: inp.name, manufacturer: inp.manufacturer, state: inp.state });
+          const inputs = [];
+          if (typeof globalThis.MidiInputHandler !== 'undefined') {
+            for (const inp of globalThis.MidiInputHandler.getInputs()) {
+              inputs.push({ id: inp.id, name: inp.name, manufacturer: inp.manufacturer, state: inp.state });
+            }
+          } else if (this.access?.inputs) {
+            for (const inp of this.access.inputs.values()) {
+              inputs.push({ id: inp.id, name: inp.name, manufacturer: inp.manufacturer, state: inp.state });
+            }
           }
-        }
 
-        const inferBehavior = (t) => {
-          if (t.type === 0x90 || t.type === 0x80) return 'note_button';
-          if (t.type === 0xe0) return 'pitch_bend';
-          if (t.is14BitLsb) return '14bit_lsb_pair';
-          const vals = Array.from(t.uniqueVals).sort((a, b) => a - b);
-          if (vals.length <= 2 && vals.every((v) => v === 0 || v === 127)) return 'cc_button';
-          if (vals.length <= 6 && vals.every((v) => (v >= 61 && v <= 67) || (v >= 1 && v <= 4) || (v >= 124 && v <= 127))) {
-            return 'relative_encoder';
+          const inferBehavior = (t) => {
+            if (t.type === 0x90 || t.type === 0x80) return 'note_button';
+            if (t.type === 0xe0) return 'pitch_bend';
+            if (t.type === 0xb0 && t.is14BitLsb) return '14bit_lsb_pair';
+            const vals = Array.from(t.uniqueVals).sort((a, b) => a - b);
+            if (vals.length <= 2 && vals.every((v) => v === 0 || v === 127)) return 'cc_button';
+            if (vals.length <= 6 && vals.every((v) => (v >= 61 && v <= 67) || (v >= 1 && v <= 4) || (v >= 124 && v <= 127))) {
+              return 'relative_encoder';
+            }
+            if (vals.length <= 5 && t.count >= 6) return `stepped_only_${vals.length}_vals`;
+            return 'continuous_cc';
+          };
+
+          const seenControls = [];
+          for (const t of this.telemetry.values()) {
+            const sortedUnique = Array.from(t.uniqueVals).sort((a, b) => a - b);
+            seenControls.push({
+              sig: t.sig,
+              typeHex: t.typeHex,
+              channel: t.channel,
+              d1: t.d1,
+              count: t.count,
+              min: t.min,
+              max: t.max,
+              uniqueCount: sortedUnique.length,
+              uniqueSample: sortedUnique.length <= 20
+                ? sortedUnique
+                : [...sortedUnique.slice(0, 6), '...', ...sortedUnique.slice(-6)],
+              lastVals: t.lastVals,
+              inferred: inferBehavior(t),
+              boundTo: this.bindings[t.sig] || null
+            });
           }
-          if (vals.length <= 5 && t.count >= 6) return `stepped_only_${vals.length}_vals`;
-          return 'continuous_cc';
-        };
 
-        const seenControls = [];
-        for (const t of this.telemetry.values()) {
-          const sortedUnique = Array.from(t.uniqueVals).sort((a, b) => a - b);
-          seenControls.push({
-            sig: t.sig,
-            typeHex: t.typeHex,
-            channel: t.channel,
-            d1: t.d1,
-            count: t.count,
-            min: t.min,
-            max: t.max,
-            uniqueCount: sortedUnique.length,
-            uniqueSample: sortedUnique.length <= 20
-              ? sortedUnique
-              : [...sortedUnique.slice(0, 6), '...', ...sortedUnique.slice(-6)],
-            lastVals: t.lastVals,
-            inferred: inferBehavior(t),
-            boundTo: this.bindings[t.sig] || null
-          });
+          return {
+            timestamp: new Date().toISOString(),
+            inputs,
+            bindings: { ...this.bindings },
+            seenControls
+          };
         }
-
-        return {
-          timestamp: new Date().toISOString(),
-          inputs,
-          bindings: { ...this.bindings },
-          seenControls
-        };
-      }
-
   loadMix101Defaults(overwrite = false) {
       return this.loadProfileDefaults(overwrite);
     }
@@ -2780,38 +2814,37 @@ class DjController {
       }
 
   async _load2DSurfaceScripts() {
-        if (typeof globalThis.MidiSurface2D === 'function' && globalThis.MidiControllerProfiles) {
-          return globalThis.MidiSurface2D;
+          if (typeof globalThis.MidiSurface2D === 'function' && globalThis.MidiControllerProfiles) {
+            return globalThis.MidiSurface2D;
+          }
+          if (this._loading2DScripts) return this._loading2DScripts;
+
+          const loadFirst = (urls) => new Promise((resolve) => {
+            let idx = 0;
+            const next = () => {
+              if (idx >= urls.length) { resolve(false); return; }
+              const s = document.createElement('script');
+              s.src = urls[idx++];
+              s.async = true;
+              s.onload = () => resolve(true);
+              s.onerror = next;
+              document.head.appendChild(s);
+            };
+            next();
+          });
+
+          this._loading2DScripts = (async () => {
+            if (!globalThis.MidiControllerProfiles) {
+              await loadFirst(['../WorkshopAssets/MidiControllerProfiles.js', 'WorkshopAssets/MidiControllerProfiles.js', '/WorkshopAssets/MidiControllerProfiles.js']);
+            }
+            if (typeof globalThis.MidiSurface2D !== 'function') {
+              await loadFirst(['../WorkshopAssets/MidiSurface2D.js', 'WorkshopAssets/MidiSurface2D.js', '/WorkshopAssets/MidiSurface2D.js']);
+            }
+            return typeof globalThis.MidiSurface2D === 'function' ? globalThis.MidiSurface2D : null;
+          })();
+
+          return this._loading2DScripts;
         }
-        if (this._loading2DScripts) return this._loading2DScripts;
-
-        const loadFirst = (urls) => new Promise((resolve) => {
-          let idx = 0;
-          const next = () => {
-            if (idx >= urls.length) { resolve(false); return; }
-            const s = document.createElement('script');
-            s.src = urls[idx++];
-            s.async = true;
-            s.onload = () => resolve(true);
-            s.onerror = next;
-            document.head.appendChild(s);
-          };
-          next();
-        });
-
-        this._loading2DScripts = (async () => {
-          if (!globalThis.MidiControllerProfiles) {
-            await loadFirst(['../Workshop/MidiControllerProfiles.js', 'Workshop/MidiControllerProfiles.js', '/Workshop/MidiControllerProfiles.js']);
-          }
-          if (typeof globalThis.MidiSurface2D !== 'function') {
-            await loadFirst(['../Workshop/MidiSurface2D.js', 'Workshop/MidiSurface2D.js', '/Workshop/MidiSurface2D.js']);
-          }
-          return typeof globalThis.MidiSurface2D === 'function' ? globalThis.MidiSurface2D : null;
-        })();
-
-        return this._loading2DScripts;
-      }
-
   async open2DSvgDialog() {
       return await this.setViewMode('2d');
     }
