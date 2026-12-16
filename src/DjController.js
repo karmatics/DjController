@@ -2033,53 +2033,64 @@ class DjController {
     }
 
   async run(env, options = {}) {
-      if (this.rootElement) this.destroy();
-      if (!env || !env.container) {
-        throw new Error('[DjController] run() requires an environment object with a valid container.');
-      }
+        if (this.rootElement) this.destroy();
+        if (!env || !env.container) {
+          throw new Error('[DjController] run() requires an environment object with a valid container.');
+        }
 
-      if (options.profile) {
-        this.profile = DjController.normalizeProfile(options.profile);
-      }
-      if (options.mode === '2d' || options.mode === '3d') {
-        this.viewMode = options.mode;
-      }
+        if (options.profile) {
+          this.profile = DjController.normalizeProfile(options.profile);
+        }
+        if (options.mode === '2d' || options.mode === '3d') {
+          this.viewMode = options.mode;
+        }
+        if (typeof options.onControlEvent === 'function') this.onControlEvent = options.onControlEvent;
+        if (typeof options.onStatusChange === 'function') this.onStatusChange = options.onStatusChange;
+        if (typeof options.onModeChange === 'function') this.onModeChange = options.onModeChange;
 
-      this.env = env;
-      this.rootElement = env.container;
-      this.rootElement.style.position = 'relative';
-      this.rootElement.style.width = '100%';
-      this.rootElement.style.height = '100%';
-      this.rootElement.style.overflow = 'hidden';
-      this.rootElement.style.background = '#0d1117';
+        this.env = env;
+        this.rootElement = env.container;
+        this.rootElement.style.position = 'relative';
+        this.rootElement.style.width = '100%';
+        this.rootElement.style.height = '100%';
+        this.rootElement.style.overflow = 'hidden';
+        this.rootElement.style.background = '#0d1117';
 
-      this.midi = new MidiBridge((msg) => this._setStatus(msg), this.profile);
-      this._initControlsStateFromProfile(this.profile);
-      this.midi.setControllerLookup(this.controlsMap, (ctrl, msg) => this._applyIncomingMidi(ctrl, msg));
+        this.midi = new MidiBridge((msg) => {
+          this._setStatus(msg);
+          if (this.onStatusChange) this.onStatusChange(msg);
+        }, this.profile);
+        this._initControlsStateFromProfile(this.profile);
+        this.midi.setControllerLookup(this.controlsMap, (ctrl, msg) => this._applyIncomingMidi(ctrl, msg));
 
-      if (!this.rootElement._djResizeObserver && typeof ResizeObserver !== 'undefined') {
-        const ro = new ResizeObserver((entries) => {
-          for (const entry of entries) {
-            if (this.app && !this.app.isPaused && typeof this.app.resize === 'function') {
-              this.app.resize(entry.contentRect.width, entry.contentRect.height);
+        if (!this.rootElement._djResizeObserver && typeof ResizeObserver !== 'undefined') {
+          const ro = new ResizeObserver((entries) => {
+            for (const entry of entries) {
+              if (this.app && !this.app.isPaused && typeof this.app.resize === 'function') {
+                this.app.resize(entry.contentRect.width, entry.contentRect.height);
+              }
             }
-          }
-        });
-        ro.observe(this.rootElement);
-        this.rootElement._djResizeObserver = ro;
+          });
+          ro.observe(this.rootElement);
+          this.rootElement._djResizeObserver = ro;
+        }
+
+        if (!options.hideUi && !env.hideUi) {
+          this._setupUI();
+        }
+
+        if (this.viewMode === '2d') {
+          await this._mount2DOverlay(options);
+        } else {
+          await this._init3DViewer();
+        }
+
+        if (options.midiEnabled) {
+          await this.midi.setEnabled(true);
+        }
+
+        return this;
       }
-
-      this._setupUI();
-
-      if (this.viewMode === '2d') {
-        await this._mount2DOverlay();
-      } else {
-        await this._init3DViewer();
-      }
-
-      return this;
-    }
-
   loadProfile(profile) {
       this.profile = DjController.normalizeProfile(profile);
       this._initControlsStateFromProfile(this.profile);
