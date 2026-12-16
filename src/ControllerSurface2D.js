@@ -3,34 +3,35 @@
 // Simplified geometry with crisp small-scale animations & button shockwaves.
 // ============================================================================
 class ControllerSurface2D {
+
   constructor(container, options = {}) {
-    this.container = container || document.body;
-    this.profile = options.profile || {};
-    this.controlsMap = options.controlsMap || {};
-    this.onControl = typeof options.onControl === 'function' ? options.onControl : null;
-    this.onLearnHold = typeof options.onLearnHold === 'function' ? options.onLearnHold : null;
-    this.onSwitchTo3D = typeof options.onSwitchTo3D === 'function' ? options.onSwitchTo3D : null;
-    this.stateId = options.stateId || `dj2d_${this.profile.id || 'default'}`;
+      this.container = container || document.body;
+      this.profile = options.profile || {};
+      this.controlsMap = options.controlsMap || {};
+      this.embeddedInParent = Boolean(options.embeddedInParent);
+      this.onControl = typeof options.onControl === 'function' ? options.onControl : null;
+      this.onLearnHold = typeof options.onLearnHold === 'function' ? options.onLearnHold : null;
+      this.onSwitchTo3D = typeof options.onSwitchTo3D === 'function' ? options.onSwitchTo3D : null;
+      this.stateId = options.stateId || `dj2d_${this.profile.id || 'default'}`;
 
-    this.dims = this.profile.dimensions || { width: 210, depth: 140, cornerRadius: 9 };
-    this.aspectRatio = Math.max(0.4, (this.dims.width || 210) / (this.dims.depth || 140));
-    this.minWidth = Number(options.minWidth) || 130;
-    this.maxWidth = Number(options.maxWidth) || 880;
-    this.width = Math.max(this.minWidth, Math.min(this.maxWidth, Number(options.width) || 260));
-    this.show3DToggle = options.show3DToggle !== false && Boolean(this.onSwitchTo3D);
+      this.dims = this.profile.dimensions || { width: 210, depth: 140, cornerRadius: 9 };
+      this.aspectRatio = Math.max(0.4, (this.dims.width || 210) / (this.dims.depth || 140));
+      this.minWidth = Number(options.minWidth) || 130;
+      this.maxWidth = Number(options.maxWidth) || 880;
+      this.width = Math.max(this.minWidth, Math.min(this.maxWidth, Number(options.width) || 260));
+      this.show3DToggle = options.show3DToggle !== false && Boolean(this.onSwitchTo3D);
 
-    this.root = null;
-    this.svg = null;
-    this._nodes = new Map();
-    this._anims = new Map();
-    this._animRaf = 0;
-    this._animLastTs = 0;
-    this._activeDrag = null;
-    this._windowHandlers = null;
+      this.root = null;
+      this.svg = null;
+      this._nodes = new Map();
+      this._anims = new Map();
+      this._animRaf = 0;
+      this._animLastTs = 0;
+      this._activeDrag = null;
+      this._windowHandlers = null;
 
-    this._build();
-  }
-
+      this._build();
+    }
   _svgEl(tag, attrs = {}) {
     const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -73,178 +74,199 @@ class ControllerSurface2D {
   }
 
   _build() {
-      const saved = this._loadLayoutState();
-      if (saved && Number.isFinite(saved.width)) {
-        this.width = Math.max(this.minWidth, Math.min(this.maxWidth, saved.width));
-      }
-      const footerH = 20;
-      const height = Math.round(this.width / this.aspectRatio) + footerH;
+        const saved = this.embeddedInParent ? null : this._loadLayoutState();
+        if (saved && Number.isFinite(saved.width)) {
+          this.width = Math.max(this.minWidth, Math.min(this.maxWidth, saved.width));
+        }
+        const footerH = 20;
+        const height = Math.round(this.width / this.aspectRatio) + footerH;
 
-      const isBody = this.container === document.body;
-      const root = document.createElement('div');
-      root.className = 'dj2d-overlay';
-      root.style.cssText = [
-        `position:${isBody ? 'fixed' : 'absolute'}`,
-        `width:${this.width}px`,
-        `height:${height}px`,
-        'display:flex',
-        'flex-direction:column',
-        'background:rgba(10, 14, 21, 0.58)',
-        'backdrop-filter:blur(6px)',
-        '-webkit-backdrop-filter:blur(6px)',
-        'border:1px solid rgba(255, 255, 255, 0.14)',
-        'border-radius:10px',
-        'box-shadow:0 8px 26px rgba(0, 0, 0, 0.45)',
-        'padding:5px 5px 3px 5px',
-        'box-sizing:border-box',
-        'user-select:none',
-        'touch-action:none',
-        'cursor:grab',
-        'z-index:99000',
-        'overflow:visible'
-      ].join(';');
+        const isBody = this.container === document.body;
+        const root = document.createElement('div');
+        root.className = 'dj2d-overlay';
+        if (this.embeddedInParent) {
+          root.style.cssText = [
+            'position:relative',
+            'width:100%',
+            `height:${Math.round(this.width / this.aspectRatio) + footerH}px`,
+            'display:flex',
+            'flex-direction:column',
+            'background:rgba(10, 14, 21, 0.78)',
+            'border:1px solid rgba(56, 189, 248, 0.24)',
+            'border-radius:8px',
+            'padding:4px 4px 2px 4px',
+            'box-sizing:border-box',
+            'user-select:none',
+            'touch-action:none',
+            'overflow:visible'
+          ].join(';');
+        } else {
+          root.style.cssText = [
+            `position:${isBody ? 'fixed' : 'absolute'}`,
+            `width:${this.width}px`,
+            `height:${height}px`,
+            'display:flex',
+            'flex-direction:column',
+            'background:rgba(10, 14, 21, 0.58)',
+            'backdrop-filter:blur(6px)',
+            '-webkit-backdrop-filter:blur(6px)',
+            'border:1px solid rgba(255, 255, 255, 0.14)',
+            'border-radius:10px',
+            'box-shadow:0 8px 26px rgba(0, 0, 0, 0.45)',
+            'padding:5px 5px 3px 5px',
+            'box-sizing:border-box',
+            'user-select:none',
+            'touch-action:none',
+            'cursor:grab',
+            'z-index:99000',
+            'overflow:visible'
+          ].join(';');
 
-      const parentW = isBody ? window.innerWidth : (this.container.clientWidth || window.innerWidth);
-      const parentH = isBody ? window.innerHeight : (this.container.clientHeight || window.innerHeight);
-      const initLeft = (saved && Number.isFinite(saved.left))
-        ? Math.max(8, Math.min(parentW - 60, saved.left))
-        : Math.max(12, parentW - this.width - 20);
-      const initTop = (saved && Number.isFinite(saved.top))
-        ? Math.max(8, Math.min(parentH - 50, saved.top))
-        : Math.max(12, parentH - height - 20);
-      root.style.left = `${initLeft}px`;
-      root.style.top = `${initTop}px`;
+          const parentW = isBody ? window.innerWidth : (this.container.clientWidth || window.innerWidth);
+          const parentH = isBody ? window.innerHeight : (this.container.clientHeight || window.innerHeight);
+          const initLeft = (saved && Number.isFinite(saved.left))
+            ? Math.max(8, Math.min(parentW - 60, saved.left))
+            : Math.max(12, parentW - this.width - 20);
+          const initTop = (saved && Number.isFinite(saved.top))
+            ? Math.max(8, Math.min(parentH - 50, saved.top))
+            : Math.max(12, parentH - height - 20);
+          root.style.left = `${initLeft}px`;
+          root.style.top = `${initTop}px`;
+        }
 
-      let switchBtn = null;
-      if (this.show3DToggle) {
-        switchBtn = document.createElement('button');
-        switchBtn.type = 'button';
-        switchBtn.textContent = '3D';
-        switchBtn.title = 'Switch back to 3D Controller & Mic';
-        switchBtn.style.cssText = [
-          'position:absolute',
-          'top:4px',
-          'right:4px',
-          'z-index:5',
-          'padding:1px 6px',
-          'font-size:10px',
-          'font-weight:700',
-          'font-family:monospace',
-          'color:#7dd3fc',
-          'background:rgba(12, 24, 38, 0.86)',
-          'border:1px solid rgba(56, 189, 248, 0.45)',
-          'border-radius:4px',
-          'cursor:pointer',
-          'opacity:0.55',
-          'transition:opacity 0.15s ease'
-        ].join(';');
-        switchBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
-        switchBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this.onSwitchTo3D?.();
+        let switchBtn = null;
+        if (this.show3DToggle) {
+          switchBtn = document.createElement('button');
+          switchBtn.type = 'button';
+          switchBtn.textContent = '3D';
+          switchBtn.title = 'Switch to 3D Controller View';
+          switchBtn.style.cssText = [
+            'position:absolute',
+            'top:4px',
+            'right:4px',
+            'z-index:5',
+            'padding:1px 6px',
+            'font-size:10px',
+            'font-weight:700',
+            'font-family:monospace',
+            'color:#7dd3fc',
+            'background:rgba(12, 24, 38, 0.86)',
+            'border:1px solid rgba(56, 189, 248, 0.45)',
+            'border-radius:4px',
+            'cursor:pointer',
+            'opacity:0.65',
+            'transition:opacity 0.15s ease'
+          ].join(';');
+          switchBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+          switchBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.onSwitchTo3D?.();
+          });
+          root.appendChild(switchBtn);
+        }
+
+        let resizeGrip = null;
+        if (!this.embeddedInParent) {
+          resizeGrip = document.createElement('div');
+          resizeGrip.title = 'Drag to resize';
+          resizeGrip.style.cssText = [
+            'position:absolute',
+            'right:2px',
+            'bottom:2px',
+            'width:14px',
+            'height:14px',
+            'cursor:nwse-resize',
+            'z-index:5',
+            'opacity:0.45',
+            'transition:opacity 0.15s ease',
+            'display:flex',
+            'align-items:flex-end',
+            'justify-content:flex-end'
+          ].join(';');
+          const gripSvg = this._svgEl('svg', { viewBox: '0 0 12 12', width: '11', height: '11' });
+          gripSvg.style.pointerEvents = 'none';
+          gripSvg.appendChild(this._svgEl('path', {
+            d: 'M3 11 L11 3 M7 11 L11 7',
+            stroke: '#94a3b8',
+            'stroke-width': '1.6',
+            'stroke-linecap': 'round'
+          }));
+          resizeGrip.appendChild(gripSvg);
+          root.appendChild(resizeGrip);
+        }
+
+        root.addEventListener('mouseenter', () => {
+          if (switchBtn) switchBtn.style.opacity = '1';
+          if (resizeGrip) resizeGrip.style.opacity = '0.95';
         });
-        root.appendChild(switchBtn);
+        root.addEventListener('mouseleave', () => {
+          if (switchBtn) switchBtn.style.opacity = '0.65';
+          if (resizeGrip) resizeGrip.style.opacity = '0.45';
+        });
+
+        const pad = 5;
+        const hw = this.dims.width * 0.5;
+        const hd = this.dims.depth * 0.5;
+        const vbX = -hw - pad;
+        const vbY = -hd - pad;
+        const vbW = this.dims.width + pad * 2;
+        const vbH = this.dims.depth + pad * 2;
+
+        const svg = this._svgEl('svg', {
+          viewBox: `${vbX} ${vbY} ${vbW} ${vbH}`,
+          preserveAspectRatio: 'xMidYMid meet',
+          width: '100%',
+          height: '100%'
+        });
+        svg.style.display = 'block';
+        svg.style.flex = '1';
+        svg.style.minHeight = '0';
+        svg.style.overflow = 'visible';
+        this.svg = svg;
+        this._viewBox = { x: vbX, y: vbY, w: vbW, h: vbH };
+
+        svg.appendChild(this._svgEl('rect', {
+          x: -hw,
+          y: -hd,
+          width: this.dims.width,
+          height: this.dims.depth,
+          rx: this.dims.cornerRadius || 9,
+          fill: 'rgba(15, 19, 26, 0.55)',
+          stroke: 'rgba(148, 163, 184, 0.28)',
+          'stroke-width': '1.4'
+        }));
+
+        (this.profile.faders || []).forEach((f) => this._buildFader(svg, f));
+        (this.profile.knobs || []).forEach((k) => this._buildKnob(svg, k));
+        (this.profile.encoders || []).forEach((e) => this._buildEncoder(svg, e));
+        (this.profile.buttons || []).forEach((b) => this._buildButton(svg, b));
+        (this.profile.modeLeds || []).forEach((l, idx) => this._buildLed(svg, l, idx));
+        if (this.profile.jog) this._buildJog(svg, this.profile.jog);
+
+        const statusStrip = document.createElement('div');
+        statusStrip.style.cssText = [
+          'display:flex',
+          'align-items:center',
+          'gap:6px',
+          'height:18px',
+          'padding:0 14px 0 4px',
+          'font-family:ui-monospace,monospace',
+          'font-size:9px',
+          'color:#cbd5e1',
+          'white-space:nowrap',
+          'overflow:hidden',
+          'text-overflow:ellipsis',
+          'pointer-events:none'
+        ].join(';');
+        this._statusStrip = statusStrip;
+
+        root.append(svg, statusStrip);
+        this.container.appendChild(root);
+        this.root = root;
+
+        this._bindEvents(root, resizeGrip);
+        this.syncAllFromControlsMap();
       }
-
-      const resizeGrip = document.createElement('div');
-      resizeGrip.title = 'Drag to resize';
-      resizeGrip.style.cssText = [
-        'position:absolute',
-        'right:2px',
-        'bottom:2px',
-        'width:14px',
-        'height:14px',
-        'cursor:nwse-resize',
-        'z-index:5',
-        'opacity:0.45',
-        'transition:opacity 0.15s ease',
-        'display:flex',
-        'align-items:flex-end',
-        'justify-content:flex-end'
-      ].join(';');
-      const gripSvg = this._svgEl('svg', { viewBox: '0 0 12 12', width: '11', height: '11' });
-      gripSvg.style.pointerEvents = 'none';
-      gripSvg.appendChild(this._svgEl('path', {
-        d: 'M3 11 L11 3 M7 11 L11 7',
-        stroke: '#94a3b8',
-        'stroke-width': '1.6',
-        'stroke-linecap': 'round'
-      }));
-      resizeGrip.appendChild(gripSvg);
-      root.appendChild(resizeGrip);
-
-      root.addEventListener('mouseenter', () => {
-        if (switchBtn) switchBtn.style.opacity = '1';
-        resizeGrip.style.opacity = '0.95';
-      });
-      root.addEventListener('mouseleave', () => {
-        if (switchBtn) switchBtn.style.opacity = '0.55';
-        resizeGrip.style.opacity = '0.45';
-      });
-
-      const pad = 5;
-      const hw = this.dims.width * 0.5;
-      const hd = this.dims.depth * 0.5;
-      const vbX = -hw - pad;
-      const vbY = -hd - pad;
-      const vbW = this.dims.width + pad * 2;
-      const vbH = this.dims.depth + pad * 2;
-
-      const svg = this._svgEl('svg', {
-        viewBox: `${vbX} ${vbY} ${vbW} ${vbH}`,
-        preserveAspectRatio: 'xMidYMid meet',
-        width: '100%',
-        height: '100%'
-      });
-      svg.style.display = 'block';
-      svg.style.flex = '1';
-      svg.style.minHeight = '0';
-      svg.style.overflow = 'visible';
-      this.svg = svg;
-      this._viewBox = { x: vbX, y: vbY, w: vbW, h: vbH };
-
-      svg.appendChild(this._svgEl('rect', {
-        x: -hw,
-        y: -hd,
-        width: this.dims.width,
-        height: this.dims.depth,
-        rx: this.dims.cornerRadius || 9,
-        fill: 'rgba(15, 19, 26, 0.55)',
-        stroke: 'rgba(148, 163, 184, 0.28)',
-        'stroke-width': '1.4'
-      }));
-
-      (this.profile.faders || []).forEach((f) => this._buildFader(svg, f));
-      (this.profile.knobs || []).forEach((k) => this._buildKnob(svg, k));
-      (this.profile.encoders || []).forEach((e) => this._buildEncoder(svg, e));
-      (this.profile.buttons || []).forEach((b) => this._buildButton(svg, b));
-      (this.profile.modeLeds || []).forEach((l, idx) => this._buildLed(svg, l, idx));
-      if (this.profile.jog) this._buildJog(svg, this.profile.jog);
-
-      const statusStrip = document.createElement('div');
-      statusStrip.style.cssText = [
-        'display:flex',
-        'align-items:center',
-        'gap:6px',
-        'height:18px',
-        'padding:0 14px 0 4px',
-        'font-family:ui-monospace,monospace',
-        'font-size:9px',
-        'color:#cbd5e1',
-        'white-space:nowrap',
-        'overflow:hidden',
-        'text-overflow:ellipsis',
-        'pointer-events:none'
-      ].join(';');
-      this._statusStrip = statusStrip;
-
-      root.append(svg, statusStrip);
-      this.container.appendChild(root);
-      this.root = root;
-
-      this._bindEvents(root, resizeGrip);
-      this.syncAllFromControlsMap();
-    }
   _buildOrbitalReticle(parentG, radius, accentHex, strokeW = 1.8, cometR = 1.15) {
     const halo = this._svgEl('g', { opacity: '0', 'pointer-events': 'none' });
     const rotOuter = this._svgEl('g', { transform: 'rotate(0)' });
@@ -784,177 +806,177 @@ class ControllerSurface2D {
   }
 
   _bindEvents(root, resizeGrip) {
-    const onResizeDown = (e) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      this._activeDrag = {
-        mode: 'resize',
-        startX: e.clientX,
-        startY: e.clientY,
-        startW: this.width
-      };
-    };
-
-    const onRootDown = (e) => {
-      if (e.button !== 0) return;
-      const ctrlEl = e.target.closest('[data-ctrl-id]');
-
-      if (!ctrlEl) {
+      const onResizeDown = (e) => {
+        if (e.button !== 0) return;
         e.preventDefault();
-        root.style.cursor = 'grabbing';
+        e.stopPropagation();
         this._activeDrag = {
-          mode: 'move',
+          mode: 'resize',
           startX: e.clientX,
           startY: e.clientY,
-          startLeft: parseFloat(root.style.left) || 0,
-          startTop: parseFloat(root.style.top) || 0
+          startW: this.width
         };
-        return;
-      }
-
-      e.preventDefault();
-      e.stopPropagation();
-      const controlId = ctrlEl.getAttribute('data-ctrl-id');
-      const node = this._nodes.get(controlId);
-      const ctrl = this.controlsMap[controlId];
-      if (!node) return;
-
-      this.onLearnHold?.({ controlId, holding: true });
-
-      if (node.kind === 'button') {
-        this._pulseButton(controlId, true);
-        this.onControl?.({ controlId, type: 'button', active: !ctrl?.active, delta: 0 });
-        this._activeDrag = { mode: 'button', controlId };
-        return;
-      }
-
-      const gRect = node.g.getBoundingClientRect();
-      const centerX = gRect.left + gRect.width * 0.5;
-      const centerY = gRect.top + gRect.height * 0.5;
-      const dxC = e.clientX - centerX;
-      const dyC = e.clientY - centerY;
-
-      if (node.kind === 'fader' || node.kind === 'crossfader') {
-        this._pulseFader(controlId, true);
-      } else {
-        this._pulseRotary(controlId, 0, true);
-      }
-
-      this._activeDrag = {
-        mode: 'control',
-        controlId,
-        node,
-        lastX: e.clientX,
-        lastY: e.clientY,
-        centerX,
-        centerY,
-        prevRadAngle: Math.atan2(dyC, dxC),
-        useRadial: node.kind === 'jog' && Math.hypot(dxC, dyC) > 8
       };
-    };
 
-    const onWindowMove = (e) => {
-      const drag = this._activeDrag;
-      if (!drag) return;
+      const onRootDown = (e) => {
+        if (e.button !== 0) return;
+        const ctrlEl = e.target.closest('[data-ctrl-id]');
 
-      if (drag.mode === 'move') {
-        const dx = e.clientX - drag.startX;
-        const dy = e.clientY - drag.startY;
-        const isBody = this.container === document.body;
-        const pW = isBody ? window.innerWidth : (this.container.clientWidth || window.innerWidth);
-        const pH = isBody ? window.innerHeight : (this.container.clientHeight || window.innerHeight);
-        const nextL = Math.max(-this.width + 40, Math.min(pW - 40, drag.startLeft + dx));
-        const nextT = Math.max(4, Math.min(pH - 32, drag.startTop + dy));
-        root.style.left = `${nextL}px`;
-        root.style.top = `${nextT}px`;
-        return;
-      }
-
-      if (drag.mode === 'resize') {
-        const dx = e.clientX - drag.startX;
-        const dy = e.clientY - drag.startY;
-        const deltaW = Math.abs(dx) >= Math.abs(dy * this.aspectRatio) ? dx : dy * this.aspectRatio;
-        const nextW = Math.round(Math.max(this.minWidth, Math.min(this.maxWidth, drag.startW + deltaW)));
-        const nextH = Math.round(nextW / this.aspectRatio);
-        this.width = nextW;
-        root.style.width = `${nextW}px`;
-        root.style.height = `${nextH}px`;
-        return;
-      }
-
-      if (drag.mode === 'control') {
-        const dx = e.clientX - drag.lastX;
-        const dy = e.clientY - drag.lastY;
-        drag.lastX = e.clientX;
-        drag.lastY = e.clientY;
-        if (dx === 0 && dy === 0) return;
-
-        const { controlId, node } = drag;
-        const ctrl = this.controlsMap[controlId] || {};
-
-        if (node.kind === 'pot') {
-          const prevVal = ctrl.value ?? 0.5;
-          const nextVal = Math.max(0, Math.min(1, prevVal + (dx - dy) / 110));
-          const dThree = -(nextVal - prevVal) * (Math.PI * 1.5);
-          this.setControlValue(controlId, nextVal, { animate: true, keepAlive: true, delta: dThree });
-          this.onControl?.({ controlId, type: 'pot', value: nextVal, delta: 0 });
-        } else if (node.kind === 'fader' || node.kind === 'crossfader') {
-          const svgRect = this.svg.getBoundingClientRect();
-          const mmPerPxX = this._viewBox.w / Math.max(1, svgRect.width);
-          const mmPerPxY = this._viewBox.h / Math.max(1, svgRect.height);
-          const dv = node.isH
-            ? (dx * mmPerPxX) / Math.max(1, node.travel)
-            : -(dy * mmPerPxY) / Math.max(1, node.travel);
-          const nextVal = Math.max(0, Math.min(1, (ctrl.value ?? 0.5) + dv));
-          this.setControlValue(controlId, nextVal, { animate: true, keepAlive: true });
-          this.onControl?.({ controlId, type: node.kind, value: nextVal, delta: 0 });
-        } else if (node.kind === 'encoder') {
-          const dAng = -(dx - dy) * 0.026;
-          const nextAng = (ctrl.angle || 0) + dAng;
-          this.setControlAngle(controlId, nextAng, { animate: true, keepAlive: true, delta: dAng });
-          this.onControl?.({ controlId, type: 'encoder', value: nextAng, delta: dAng });
-        } else if (node.kind === 'jog') {
-          let dAng = 0;
-          const rx = e.clientX - drag.centerX;
-          const ry = e.clientY - drag.centerY;
-          if (drag.useRadial && Math.hypot(rx, ry) > 6) {
-            const cur = Math.atan2(ry, rx);
-            let diff = cur - drag.prevRadAngle;
-            if (diff > Math.PI) diff -= Math.PI * 2;
-            if (diff < -Math.PI) diff += Math.PI * 2;
-            drag.prevRadAngle = cur;
-            dAng = -diff;
-          } else {
-            dAng = -(dx - dy) * 0.026;
-          }
-          const nextAng = (ctrl.angle || 0) + dAng;
-          this.setControlAngle(controlId, nextAng, { animate: true, keepAlive: true, delta: dAng });
-          this.onControl?.({ controlId, type: 'jog', value: nextAng, delta: dAng });
+        if (!ctrlEl) {
+          if (this.embeddedInParent) return;
+          e.preventDefault();
+          root.style.cursor = 'grabbing';
+          this._activeDrag = {
+            mode: 'move',
+            startX: e.clientX,
+            startY: e.clientY,
+            startLeft: parseFloat(root.style.left) || 0,
+            startTop: parseFloat(root.style.top) || 0
+          };
+          return;
         }
-      }
-    };
 
-    const onWindowUp = () => {
-      const drag = this._activeDrag;
-      if (!drag) return;
-      root.style.cursor = 'grab';
-      if (drag.mode === 'move' || drag.mode === 'resize') {
-        this._saveLayoutState();
-      } else if (drag.mode === 'control' || drag.mode === 'button') {
-        this._releasePulse(drag.controlId);
-        this.onLearnHold?.({ controlId: drag.controlId, holding: false });
-      }
-      this._activeDrag = null;
-    };
+        e.preventDefault();
+        e.stopPropagation();
+        const controlId = ctrlEl.getAttribute('data-ctrl-id');
+        const node = this._nodes.get(controlId);
+        const ctrl = this.controlsMap[controlId];
+        if (!node) return;
 
-    resizeGrip.addEventListener('pointerdown', onResizeDown);
-    root.addEventListener('pointerdown', onRootDown);
-    window.addEventListener('pointermove', onWindowMove);
-    window.addEventListener('pointerup', onWindowUp);
-    this._windowHandlers = { onWindowMove, onWindowUp };
-  }
+        this.onLearnHold?.({ controlId, holding: true });
 
+        if (node.kind === 'button') {
+          this._pulseButton(controlId, true);
+          this.onControl?.({ controlId, type: 'button', active: !ctrl?.active, delta: 0 });
+          this._activeDrag = { mode: 'button', controlId };
+          return;
+        }
+
+        const gRect = node.g.getBoundingClientRect();
+        const centerX = gRect.left + gRect.width * 0.5;
+        const centerY = gRect.top + gRect.height * 0.5;
+        const dxC = e.clientX - centerX;
+        const dyC = e.clientY - centerY;
+
+        if (node.kind === 'fader' || node.kind === 'crossfader') {
+          this._pulseFader(controlId, true);
+        } else {
+          this._pulseRotary(controlId, 0, true);
+        }
+
+        this._activeDrag = {
+          mode: 'control',
+          controlId,
+          node,
+          lastX: e.clientX,
+          lastY: e.clientY,
+          centerX,
+          centerY,
+          prevRadAngle: Math.atan2(dyC, dxC),
+          useRadial: node.kind === 'jog' && Math.hypot(dxC, dyC) > 8
+        };
+      };
+
+      const onWindowMove = (e) => {
+        const drag = this._activeDrag;
+        if (!drag) return;
+
+        if (drag.mode === 'move') {
+          const dx = e.clientX - drag.startX;
+          const dy = e.clientY - drag.startY;
+          const isBody = this.container === document.body;
+          const pW = isBody ? window.innerWidth : (this.container.clientWidth || window.innerWidth);
+          const pH = isBody ? window.innerHeight : (this.container.clientHeight || window.innerHeight);
+          const nextL = Math.max(-this.width + 40, Math.min(pW - 40, drag.startLeft + dx));
+          const nextT = Math.max(4, Math.min(pH - 32, drag.startTop + dy));
+          root.style.left = `${nextL}px`;
+          root.style.top = `${nextT}px`;
+          return;
+        }
+
+        if (drag.mode === 'resize') {
+          const dx = e.clientX - drag.startX;
+          const dy = e.clientY - drag.startY;
+          const deltaW = Math.abs(dx) >= Math.abs(dy * this.aspectRatio) ? dx : dy * this.aspectRatio;
+          const nextW = Math.round(Math.max(this.minWidth, Math.min(this.maxWidth, drag.startW + deltaW)));
+          const nextH = Math.round(nextW / this.aspectRatio);
+          this.width = nextW;
+          root.style.width = `${nextW}px`;
+          root.style.height = `${nextH}px`;
+          return;
+        }
+
+        if (drag.mode === 'control') {
+          const dx = e.clientX - drag.lastX;
+          const dy = e.clientY - drag.lastY;
+          drag.lastX = e.clientX;
+          drag.lastY = e.clientY;
+          if (dx === 0 && dy === 0) return;
+
+          const { controlId, node } = drag;
+          const ctrl = this.controlsMap[controlId] || {};
+
+          if (node.kind === 'pot') {
+            const prevVal = ctrl.value ?? 0.5;
+            const nextVal = Math.max(0, Math.min(1, prevVal + (dx - dy) / 110));
+            const dThree = -(nextVal - prevVal) * (Math.PI * 1.5);
+            this.setControlValue(controlId, nextVal, { animate: true, keepAlive: true, delta: dThree });
+            this.onControl?.({ controlId, type: 'pot', value: nextVal, delta: 0 });
+          } else if (node.kind === 'fader' || node.kind === 'crossfader') {
+            const svgRect = this.svg.getBoundingClientRect();
+            const mmPerPxX = this._viewBox.w / Math.max(1, svgRect.width);
+            const mmPerPxY = this._viewBox.h / Math.max(1, svgRect.height);
+            const dv = node.isH
+              ? (dx * mmPerPxX) / Math.max(1, node.travel)
+              : -(dy * mmPerPxY) / Math.max(1, node.travel);
+            const nextVal = Math.max(0, Math.min(1, (ctrl.value ?? 0.5) + dv));
+            this.setControlValue(controlId, nextVal, { animate: true, keepAlive: true });
+            this.onControl?.({ controlId, type: node.kind, value: nextVal, delta: 0 });
+          } else if (node.kind === 'encoder') {
+            const dAng = -(dx - dy) * 0.026;
+            const nextAng = (ctrl.angle || 0) + dAng;
+            this.setControlAngle(controlId, nextAng, { animate: true, keepAlive: true, delta: dAng });
+            this.onControl?.({ controlId, type: 'encoder', value: nextAng, delta: dAng });
+          } else if (node.kind === 'jog') {
+            let dAng = 0;
+            const rx = e.clientX - drag.centerX;
+            const ry = e.clientY - drag.centerY;
+            if (drag.useRadial && Math.hypot(rx, ry) > 6) {
+              const cur = Math.atan2(ry, rx);
+              let diff = cur - drag.prevRadAngle;
+              if (diff > Math.PI) diff -= Math.PI * 2;
+              if (diff < -Math.PI) diff += Math.PI * 2;
+              drag.prevRadAngle = cur;
+              dAng = -diff;
+            } else {
+              dAng = -(dx - dy) * 0.026;
+            }
+            const nextAng = (ctrl.angle || 0) + dAng;
+            this.setControlAngle(controlId, nextAng, { animate: true, keepAlive: true, delta: dAng });
+            this.onControl?.({ controlId, type: 'jog', value: nextAng, delta: dAng });
+          }
+        }
+      };
+
+      const onWindowUp = () => {
+        const drag = this._activeDrag;
+        if (!drag) return;
+        if (!this.embeddedInParent) root.style.cursor = 'grab';
+        if (drag.mode === 'move' || drag.mode === 'resize') {
+          this._saveLayoutState();
+        } else if (drag.mode === 'control' || drag.mode === 'button') {
+          this._releasePulse(drag.controlId);
+          this.onLearnHold?.({ controlId: drag.controlId, holding: false });
+        }
+        this._activeDrag = null;
+      };
+
+      if (resizeGrip) resizeGrip.addEventListener('pointerdown', onResizeDown);
+      root.addEventListener('pointerdown', onRootDown);
+      window.addEventListener('pointermove', onWindowMove);
+      window.addEventListener('pointerup', onWindowUp);
+      this._windowHandlers = { onWindowMove, onWindowUp };
+    }
   setControlValue(controlId, normVal, opts = {}) {
     const node = this._nodes.get(controlId);
     if (!node) return;
