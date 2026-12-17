@@ -818,6 +818,21 @@ class ControllerSurface2D {
         };
       };
 
+      const onRootMoveHover = (e) => {
+        const ctrlEl = e.target.closest?.('[data-ctrl-id]');
+        const nextId = ctrlEl ? ctrlEl.getAttribute('data-ctrl-id') : null;
+        if (nextId !== this._lastHoverCtrlId) {
+          this._lastHoverCtrlId = nextId;
+          this.onControlHover?.(nextId);
+        }
+      };
+      const onRootLeaveHover = () => {
+        if (this._lastHoverCtrlId !== null) {
+          this._lastHoverCtrlId = null;
+          this.onControlHover?.(null);
+        }
+      };
+
       const onRootDown = (e) => {
         if (e.button !== 0) return;
         const ctrlEl = e.target.closest('[data-ctrl-id]');
@@ -891,6 +906,7 @@ class ControllerSurface2D {
           const nextT = Math.max(4, Math.min(pH - 32, drag.startTop + dy));
           root.style.left = `${nextL}px`;
           root.style.top = `${nextT}px`;
+          this.onLayoutChange?.();
           return;
         }
 
@@ -903,6 +919,7 @@ class ControllerSurface2D {
           this.width = nextW;
           root.style.width = `${nextW}px`;
           root.style.height = `${nextH}px`;
+          this.onLayoutChange?.();
           return;
         }
 
@@ -964,6 +981,7 @@ class ControllerSurface2D {
         if (!this.embeddedInParent) root.style.cursor = 'grab';
         if (drag.mode === 'move' || drag.mode === 'resize') {
           this._saveLayoutState();
+          this.onLayoutChange?.();
         } else if (drag.mode === 'control' || drag.mode === 'button') {
           this._releasePulse(drag.controlId);
           this.onLearnHold?.({ controlId: drag.controlId, holding: false });
@@ -973,6 +991,8 @@ class ControllerSurface2D {
 
       if (resizeGrip) resizeGrip.addEventListener('pointerdown', onResizeDown);
       root.addEventListener('pointerdown', onRootDown);
+      root.addEventListener('pointermove', onRootMoveHover);
+      root.addEventListener('pointerleave', onRootLeaveHover);
       window.addEventListener('pointermove', onWindowMove);
       window.addEventListener('pointerup', onWindowUp);
       this._windowHandlers = { onWindowMove, onWindowUp };
@@ -1064,9 +1084,14 @@ class ControllerSurface2D {
   }
 
   applyColorProfile({ colorMap = {}, labelsMap = {}, targetLabel = '' } = {}) {
+      const hasAnyColor = Object.keys(colorMap).length > 0;
       for (const [id, node] of this._nodes.entries()) {
         const hex = colorMap[id] || null;
         const role = labelsMap[id] || this.controlsMap[id]?.roleLabel || null;
+        // Dim unmapped controls when a focused profile is active so relevant knobs stand out!
+        if (node.g && node.kind !== 'led') {
+          node.g.style.opacity = (!hasAnyColor || hex) ? '1' : '0.28';
+        }
         if (node.titleEl) {
           node.titleEl.textContent = role || node.def?.label || id;
         }
@@ -1118,7 +1143,6 @@ class ControllerSurface2D {
         }
       }
     }
-
   syncAllFromControlsMap(selectedModeIndex = 3, targetLabel = '') {
       const colorMap = {};
       const labelsMap = {};
